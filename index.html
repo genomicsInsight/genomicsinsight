@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="description" content="GenomicsInsight — LLM-powered scRNA-seq analysis. Upload your h5ad file, get QC, UMAP, cell types, and a publication-ready PDF report."/>
+<meta name="theme-color" content="#0C0C14"/>
+<title>GenomicsInsight — scRNA-seq Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@300;400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+/* ── Reset & tokens ──────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --ink:#0C0C14;--ink2:#1A1A2E;--ink3:#252540;
+  --mist:#F4F3FF;--mist2:#EDECFF;
+  --violet:#5B4EE8;--violet2:#7B6FF0;--violet3:#A99EF5;
+  --emerald:#10B981;--amber:#F59E0B;--rose:#F43F5E;
+  --text:#EDEDF8;--text2:#9898B8;--text3:#55556A;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.13);
+  --serif:'Instrument Serif',Georgia,serif;
+  --mono:'DM Mono',monospace;
+  --sans:'Outfit',sans-serif;
+  --r:10px;--r2:18px;--r3:28px;
+}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--ink);color:var(--text);font-family:var(--sans);
+  min-height:100vh;font-size:14px;line-height:1.6;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% 0%,rgba(91,78,232,0.12) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 100%,rgba(16,185,129,0.07) 0%,transparent 50%);
+}
+
+/* ── Layout ──────────────────────────────────────────────────── */
+.app{max-width:1100px;margin:0 auto;padding:0 1.5rem 5rem;}
+
+/* ── Header ──────────────────────────────────────────────────── */
+.header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:1.5rem 0 1.25rem;border-bottom:1px solid var(--border);
+  margin-bottom:2rem;
+}
+.brand{display:flex;align-items:baseline;gap:10px;}
+.brand-name{font-family:var(--serif);font-size:22px;color:var(--text);letter-spacing:-.01em;}
+.brand-name em{color:var(--violet2);font-style:italic;}
+.brand-tag{font-family:var(--mono);font-size:10px;color:var(--violet3);
+  border:1px solid rgba(91,78,232,.35);border-radius:4px;padding:2px 7px;}
+.header-right{display:flex;align-items:center;gap:12px;}
+.status-pill{display:flex;align-items:center;gap:6px;font-size:11px;
+  color:var(--text2);font-family:var(--mono);}
+.status-dot{width:6px;height:6px;border-radius:50%;}
+.dot-on{background:var(--emerald);box-shadow:0 0 8px var(--emerald);}
+.dot-off{background:var(--rose);}
+
+/* ── Two-col layout ──────────────────────────────────────────── */
+.layout{display:grid;grid-template-columns:300px 1fr;gap:1.25rem;align-items:start;}
+@media(max-width:768px){.layout{grid-template-columns:1fr;}}
+
+/* ── Sidebar ──────────────────────────────────────────────────── */
+.sidebar{display:flex;flex-direction:column;gap:10px;position:sticky;top:1.5rem;}
+
+/* ── Cards ───────────────────────────────────────────────────── */
+.card{
+  background:rgba(255,255,255,0.03);
+  border:1px solid var(--border);
+  border-radius:var(--r2);overflow:hidden;
+}
+.card-head{
+  padding:11px 14px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:8px;justify-content:space-between;
+}
+.card-head-left{display:flex;align-items:center;gap:8px;}
+.card-label{font-size:10px;font-weight:500;color:var(--text2);
+  letter-spacing:.08em;text-transform:uppercase;font-family:var(--mono);}
+.card-body{padding:13px 14px;}
+
+/* ── Pipeline steps ──────────────────────────────────────────── */
+.pipeline{display:flex;flex-direction:column;gap:3px;}
+.pipe-step{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 10px;border-radius:var(--r);
+  border:1px solid transparent;transition:all .2s;cursor:default;
+}
+.pipe-step.active{background:rgba(91,78,232,.1);border-color:rgba(91,78,232,.3);}
+.pipe-step.done{background:rgba(16,185,129,.06);border-color:rgba(16,185,129,.2);}
+.pipe-step.idle{opacity:.45;}
+.step-icon{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:11px;flex-shrink:0;}
+.si-idle{background:var(--ink3);color:var(--text3);}
+.si-active{background:rgba(91,78,232,.2);color:var(--violet2);}
+.si-done{background:rgba(16,185,129,.15);color:var(--emerald);}
+.si-error{background:rgba(244,63,94,.15);color:var(--rose);}
+.step-info{flex:1;min-width:0;}
+.step-name{font-size:12px;font-weight:500;color:var(--text);}
+.step-sub{font-size:10px;color:var(--text3);margin-top:1px;}
+.step-badge{font-family:var(--mono);font-size:9px;padding:1px 7px;
+  border-radius:99px;white-space:nowrap;}
+.sb-running{background:rgba(245,158,11,.15);color:var(--amber);}
+.sb-done{background:rgba(16,185,129,.12);color:var(--emerald);}
+.sb-idle{background:var(--ink3);color:var(--text3);}
+
+/* ── Progress bar ─────────────────────────────────────────────── */
+.prog-wrap{margin-top:4px;}
+.prog-bar{height:2px;background:var(--ink3);border-radius:1px;overflow:hidden;}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--violet),var(--emerald));
+  border-radius:1px;transition:width .4s ease;}
+
+/* ── Upload zone ─────────────────────────────────────────────── */
+.upload-zone{
+  border:1.5px dashed var(--border2);border-radius:var(--r2);
+  padding:2.5rem 1.5rem;text-align:center;cursor:pointer;
+  transition:all .25s;position:relative;overflow:hidden;
+}
+.upload-zone::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse 60% 60% at 50% 50%,rgba(91,78,232,.04),transparent);
+  opacity:0;transition:opacity .3s;
+}
+.upload-zone:hover,.upload-zone.drag{
+  border-color:var(--violet2);background:rgba(91,78,232,.04);
+}
+.upload-zone:hover::before,.upload-zone.drag::before{opacity:1;}
+.upload-glyph{font-size:2.5rem;margin-bottom:.75rem;opacity:.6;}
+.upload-title{font-family:var(--serif);font-size:18px;color:var(--text);margin-bottom:.4rem;}
+.upload-title em{color:var(--violet2);font-style:italic;}
+.upload-sub{font-size:12px;color:var(--text2);font-family:var(--mono);}
+.upload-formats{display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap;}
+.fmt{font-family:var(--mono);font-size:10px;padding:2px 8px;border-radius:3px;
+  background:var(--ink3);color:var(--text3);border:1px solid var(--border);}
+
+/* ── Buttons ──────────────────────────────────────────────────── */
+.btn{padding:9px 20px;border-radius:var(--r);border:none;cursor:pointer;
+  font-family:var(--sans);font-weight:500;font-size:13px;transition:all .15s;
+  display:inline-flex;align-items:center;gap:7px;}
+.btn:disabled{opacity:.4;cursor:default;}
+.btn-primary{background:var(--violet);color:#fff;}
+.btn-primary:hover:not(:disabled){background:var(--violet2);}
+.btn-ghost{background:transparent;border:1px solid var(--border2);color:var(--text2);}
+.btn-ghost:hover:not(:disabled){border-color:var(--violet2);color:var(--violet2);}
+.btn-emerald{background:rgba(16,185,129,.15);color:var(--emerald);
+  border:1px solid rgba(16,185,129,.25);}
+.btn-emerald:hover:not(:disabled){background:rgba(16,185,129,.25);}
+.btn-sm{padding:5px 12px;font-size:11px;}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+
+/* ── Settings panel ───────────────────────────────────────────── */
+.setting-row{margin-bottom:9px;}
+.setting-row:last-child{margin-bottom:0;}
+.setting-label{font-size:10px;font-weight:500;color:var(--text2);
+  margin-bottom:4px;font-family:var(--mono);display:flex;justify-content:space-between;}
+.setting-input{width:100%;background:var(--ink2);border:1px solid var(--border2);
+  border-radius:var(--r);padding:7px 10px;color:var(--text);font-family:var(--mono);
+  font-size:12px;outline:none;transition:border-color .15s;}
+.setting-input:focus{border-color:var(--violet2);}
+.setting-select{width:100%;background:var(--ink2);border:1px solid var(--border2);
+  border-radius:var(--r);padding:7px 10px;color:var(--text);font-family:var(--mono);
+  font-size:12px;outline:none;cursor:pointer;}
+
+/* ── Results ──────────────────────────────────────────────────── */
+.results{display:flex;flex-direction:column;gap:12px;}
+
+/* Stats row */
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;}
+.stat-box{background:var(--ink2);border:1px solid var(--border);
+  border-radius:var(--r);padding:10px 12px;}
+.stat-n{font-size:19px;font-weight:600;font-family:var(--mono);color:var(--text);}
+.stat-l{font-size:10px;color:var(--text3);margin-top:2px;}
+
+/* Quality badge */
+.q-badge{display:inline-block;padding:3px 10px;border-radius:99px;
+  font-size:10px;font-weight:500;font-family:var(--mono);}
+.qg{background:rgba(16,185,129,.12);color:var(--emerald);border:1px solid rgba(16,185,129,.25);}
+.qa{background:rgba(245,158,11,.12);color:var(--amber);border:1px solid rgba(245,158,11,.25);}
+.qb{background:rgba(244,63,94,.12);color:var(--rose);border:1px solid rgba(244,63,94,.25);}
+
+/* Cell type table */
+.ct-table{width:100%;border-collapse:collapse;}
+.ct-table th{font-size:10px;font-family:var(--mono);color:var(--text3);
+  text-transform:uppercase;letter-spacing:.06em;padding:6px 10px;
+  border-bottom:1px solid var(--border);text-align:left;}
+.ct-table td{padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px;}
+.ct-table tr:last-child td{border-bottom:none;}
+.ct-table tr:hover td{background:rgba(255,255,255,.02);}
+.conf-high{color:var(--emerald);}
+.conf-med{color:var(--amber);}
+.conf-low{color:var(--rose);}
+.cluster-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;}
+
+/* UMAP image */
+.umap-img{width:100%;border-radius:var(--r);border:1px solid var(--border);}
+
+/* Chat */
+.chat-messages{min-height:80px;max-height:300px;overflow-y:auto;
+  padding:10px;display:flex;flex-direction:column;gap:8px;}
+.msg{padding:9px 12px;border-radius:var(--r);font-size:12px;
+  line-height:1.65;max-width:90%;white-space:pre-wrap;}
+.msg-u{background:rgba(91,78,232,.15);border:1px solid rgba(91,78,232,.2);
+  color:var(--text);align-self:flex-end;}
+.msg-a{background:var(--ink2);border:1px solid var(--border);
+  color:var(--text2);align-self:flex-start;}
+.msg-meta{font-size:9px;color:var(--text3);font-family:var(--mono);margin-top:3px;}
+.chat-input-row{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--border);}
+.chat-input{flex:1;background:var(--ink2);border:1px solid var(--border2);
+  border-radius:var(--r);padding:8px 12px;color:var(--text);font-family:var(--sans);
+  font-size:12px;outline:none;}
+.chat-input:focus{border-color:var(--violet2);}
+.chip{display:inline-block;margin:3px;padding:4px 10px;border-radius:99px;
+  font-size:10px;background:var(--ink2);border:1px solid var(--border2);
+  color:var(--text2);cursor:pointer;transition:all .15s;}
+.chip:hover{border-color:var(--violet2);color:var(--violet2);}
+
+/* File list */
+.file-item{display:flex;align-items:center;gap:10px;padding:8px 10px;
+  border-radius:var(--r);border:1px solid var(--border);margin-bottom:6px;
+  background:var(--ink2);cursor:pointer;transition:border-color .15s;}
+.file-item:hover{border-color:var(--violet2);}
+.file-item.selected{border-color:var(--violet);background:rgba(91,78,232,.08);}
+.fi-name{font-size:12px;font-weight:500;color:var(--text);flex:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fi-size{font-family:var(--mono);font-size:10px;color:var(--text3);}
+.fi-dots{display:flex;gap:3px;}
+.fi-dot{width:6px;height:6px;border-radius:50%;}
+
+/* Alert */
+.alert{padding:8px 12px;border-radius:var(--r);font-size:12px;margin-bottom:8px;}
+.alert-err{background:rgba(244,63,94,.08);border:1px solid rgba(244,63,94,.2);color:#FCA5A5;}
+.alert-ok{background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);color:#6EE7B7;}
+.alert-info{background:rgba(91,78,232,.08);border:1px solid rgba(91,78,232,.2);color:var(--violet3);}
+
+/* Divider */
+.divider{border:none;border-top:1px solid var(--border);margin:10px 0;}
+
+/* Download row */
+.dl-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+
+/* Model badge */
+.model-badge{font-family:var(--mono);font-size:9px;padding:2px 7px;
+  border-radius:3px;background:var(--ink3);color:var(--text3);border:1px solid var(--border);}
+
+/* Spinner */
+@keyframes spin{to{transform:rotate(360deg);}}
+.spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.15);
+  border-top-color:var(--violet2);border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.pulse{animation:pulse 1.5s infinite;}
+
+/* Section title */
+.section-title{font-family:var(--serif);font-size:15px;color:var(--text);
+  margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+
+/* Empty state */
+.empty{text-align:center;padding:2.5rem 1rem;color:var(--text3);}
+.empty-icon{font-size:2rem;margin-bottom:.5rem;opacity:.4;}
+.empty p{font-size:12px;line-height:1.7;}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--ink3);border-radius:3px;}
+
+/* ── Welcome hero ─────────────────────────────────────────────── */
+.welcome-hero{text-align:center;padding:2rem 1rem 1.5rem;}
+.welcome-hero h1{font-family:var(--serif);font-size:clamp(24px,4vw,32px);color:var(--text);margin-bottom:.5rem;line-height:1.2;}
+.welcome-hero h1 em{color:var(--violet2);font-style:italic;}
+.welcome-sub{font-size:13px;color:var(--text2);max-width:480px;margin:0 auto 1.25rem;line-height:1.7;}
+.trust-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:1rem 0;}
+.trust-badge{font-family:var(--mono);font-size:10px;padding:4px 10px;border-radius:99px;
+  background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);color:var(--emerald);}
+.hero-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:1rem;}
+
+/* ── Upload progress ──────────────────────────────────────────── */
+.upload-progress{margin-top:12px;}
+.upload-progress-label{font-size:10px;color:var(--text2);font-family:var(--mono);
+  display:flex;justify-content:space-between;margin-bottom:4px;}
+
+/* ── Privacy panel ────────────────────────────────────────────── */
+.privacy-item{display:flex;justify-content:space-between;align-items:center;
+  padding:6px 0;border-bottom:1px solid var(--border);font-size:11px;}
+.privacy-item:last-child{border-bottom:none;}
+.privacy-key{color:var(--text3);font-family:var(--mono);}
+.privacy-val{color:var(--text2);}
+
+/* ── Footer ───────────────────────────────────────────────────── */
+.app-footer{text-align:center;padding:2rem 0 1rem;margin-top:2rem;
+  border-top:1px solid var(--border);font-size:11px;color:var(--text3);}
+.app-footer a{color:var(--violet3);text-decoration:none;}
+.app-footer a:hover{color:var(--violet2);}
+
+/* ── Help modal ───────────────────────────────────────────────── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;
+  display:flex;align-items:center;justify-content:center;padding:1rem;}
+.modal{background:var(--ink2);border:1px solid var(--border2);border-radius:var(--r2);
+  max-width:520px;width:100%;max-height:80vh;overflow-y:auto;padding:1.5rem;}
+.modal h2{font-family:var(--serif);font-size:20px;margin-bottom:.75rem;}
+.modal p{font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:.75rem;}
+.modal-close{float:right;background:none;border:none;color:var(--text3);cursor:pointer;font-size:18px;}
+
+/* ── Nav links ────────────────────────────────────────────────── */
+.nav-link{font-size:11px;color:var(--text3);text-decoration:none;font-family:var(--mono);
+  padding:4px 8px;border-radius:4px;transition:color .15s;}
+.nav-link:hover{color:var(--violet2);}
+</style>
+</head>
+<body>
+<div class="app" id="root"></div>
+
+<!-- chat lives inside #root card via buildChatTab -->
+
+<script>
+// ── Config ────────────────────────────────────────────────────────
+const API = window.location.protocol === 'file:'
+  ? 'http://127.0.0.1:8000'
+  : window.location.origin;
+const POLL_MS = 2000;
+
+const PALETTE = ['#6C63FF','#22C55E','#EF4444','#F59E0B','#3B82F6',
+                 '#EC4899','#14B8A6','#F97316','#8B5CF6','#84CC16'];
+
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── State ─────────────────────────────────────────────────────────
+let state = {
+  serverOnline: false,
+  serverConfig: null,
+  files: [],
+  selectedFile: null,
+  results: null,
+  activeJob: null,
+  jobStatus: null,
+  pollTimer: null,
+  uploadProgress: 0,
+  isUploading: false,
+  isDrag: false,
+  chatMessages: [],
+  chatLoading: false,
+  chatDraft: '',
+  interpretation: null,
+  interpretLoading: false,
+  statsAdvisor: null,
+  statsLoading: false,
+  statsQuestion: '',
+  settings: {
+    tissue: 'PBMC',
+    organism: 'human',
+    min_genes: 200,
+    max_genes: 2500,
+    max_mito: 20,
+    resolution: '',
+  },
+  currentView: 'upload',
+  showUploadPanel: false,
+  showPrivacyPanel: false,
+  showHelp: false,
+  activeTab: 'overview',
+  alert: null,
+  umapUrl: null,
+  privacyReport: null,
+};
+
+// ── API helpers ───────────────────────────────────────────────────
+async function api(method, path, body=null, isForm=false) {
+  const opts = { method, headers: {} };
+  if (body && !isForm) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  } else if (isForm) {
+    opts.body = body;
+  }
+  const r = await fetch(API + path, opts);
+  if (!r.ok) {
+    const err = await r.text();
+    throw new Error(err);
+  }
+  return r.json();
+}
+
+async function checkServer() {
+  try {
+    await api('GET', '/api/health');
+    if (!state.serverOnline) {
+      state.serverOnline = true;
+      render();
+    }
+  } catch {
+    if (state.serverOnline) {
+      state.serverOnline = false;
+      render();
+    }
+  }
+}
+
+async function loadConfig() {
+  try {
+    state.serverConfig = await api('GET', '/api/config');
+  } catch {}
+}
+
+async function loadPrivacyReport() {
+  try {
+    state.privacyReport = await api('GET', '/api/privacy');
+  } catch {}
+}
+
+async function loadFiles() {
+  try {
+    const d = await api('GET', '/api/files');
+    const all = d.files || [];
+    const seen = new Set();
+    const deduped = all
+      .sort((a,b) => new Date(b.uploaded_at) - new Date(a.uploaded_at))
+      .filter(f => {
+        if (seen.has(f.filename)) return false;
+        seen.add(f.filename);
+        return true;
+      });
+    // Only re-render if file list actually changed
+    const oldIds = state.files.map(f=>f.file_id).join(',');
+    const newIds = deduped.map(f=>f.file_id).join(',');
+    state.files = deduped;
+    if (oldIds !== newIds) render();
+  } catch {}
+}
+
+async function uploadFile(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.h5ad')) {
+    setAlert('err', 'Only .h5ad files are supported');
+    return;
+  }
+  const maxMb = state.serverConfig?.max_upload_mb || 2048;
+  if (file.size > maxMb * 1024 * 1024) {
+    setAlert('err', `File exceeds ${maxMb} MB limit`);
+    return;
+  }
+
+  state.isUploading = true;
+  state.uploadProgress = 0;
+  render();
+
+  const form = new FormData();
+  form.append('file', file);
+
+  try {
+    const d = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', API + '/api/upload');
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable) {
+          state.uploadProgress = Math.round(e.loaded / e.total * 100);
+          const lbl = document.getElementById('upload-pct');
+          const bar = document.getElementById('upload-bar');
+          if (lbl) lbl.textContent = state.uploadProgress + '%';
+          if (bar) bar.style.width = state.uploadProgress + '%';
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(JSON.parse(xhr.responseText));
+        } else {
+          reject(new Error(xhr.responseText || `HTTP ${xhr.status}`));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Network error during upload'));
+      xhr.send(form);
+    });
+
+    state.isUploading = false;
+    state.uploadProgress = 100;
+    setAlert('ok', `Uploaded ${esc(file.name)} successfully`);
+    resetFileInputs();
+    await loadFiles();
+    await selectFile(d.file_id);
+  } catch(e) {
+    state.isUploading = false;
+    state.uploadProgress = 0;
+    setAlert('err', 'Upload failed: ' + e.message);
+    resetFileInputs();
+    render();
+  }
+}
+
+async function loadDemoDataset() {
+  try {
+    setAlert('info', 'Loading PBMC3k demo dataset...');
+    const d = await api('POST', '/api/demo');
+    setAlert('ok', 'Demo loaded — click Run full analysis to explore');
+    await loadFiles();
+    await selectFile(d.file_id);
+  } catch(e) {
+    setAlert('err', 'Demo unavailable: ' + e.message);
+  }
+}
+
+async function deleteFile(fileId, filename) {
+  if (!confirm(`Delete all data for "${filename}"? This cannot be undone.`)) return;
+  try {
+    await api('DELETE', `/api/files/${fileId}`);
+    setAlert('ok', 'File deleted');
+    if (state.selectedFile === fileId) goToUpload();
+    await loadFiles();
+  } catch(e) {
+    setAlert('err', 'Delete failed: ' + e.message);
+  }
+}
+
+async function openLocalPath(path) {
+  try {
+    const d = await api('POST', `/api/open?path=${encodeURIComponent(path)}`);
+    setAlert('ok', `Opened: ${d.filename} (${d.size_gb} GB)`);
+    await loadFiles();
+    selectFile(d.file_id);
+  } catch(e) {
+    setAlert('err', e.message);
+  }
+}
+
+async function selectFile(fileId) {
+  state.selectedFile = fileId;
+  state.results = null;
+  state.umapUrl = null;
+  state.chatMessages = [];
+  state.currentView = 'results';  // switch immediately
+  state.activeTab = 'overview';
+  render();  // show results shell right away
+  try {
+    state.results = await api('GET', `/api/results/${fileId}`);
+    if (state.results?.files?.umap_4panel) {
+      state.umapUrl = `${API}/api/download/${fileId}/umap_4panel.png?t=${Date.now()}`;
+    }
+  } catch {}
+  render();  // re-render with actual data
+}
+
+async function runPipeline() {
+  const id = state.selectedFile;
+  if (!id) return;
+  const s = state.settings;
+
+  setAlert('info', 'Starting full analysis pipeline...');
+
+  try {
+    // 1. Profile
+    startJob(id, 'profile');
+    await api('POST', `/api/profile/${id}`);
+    await waitJob(`${id}_profile`);
+
+    // 2. QC
+    startJob(id, 'qc');
+    await api('POST', `/api/qc/${id}?min_genes=${s.min_genes}&max_genes=${s.max_genes}&max_mito=${s.max_mito}`);
+    await waitJob(`${id}_qc`);
+
+    // 3. Cluster + annotate
+    startJob(id, 'cluster');
+    let clusterUrl = `/api/cluster/${id}?tissue=${s.tissue}&organism=${s.organism}`;
+    if (s.resolution) clusterUrl += `&resolution=${s.resolution}`;
+    await api('POST', clusterUrl);
+    await waitJob(`${id}_cluster`);
+
+    // Refresh results
+    state.results = await api('GET', `/api/results/${id}`);
+    state.umapUrl = `${API}/api/download/${id}/umap_4panel.png?t=${Date.now()}`;
+    state.activeJob = null;
+    state.jobStatus = null;
+    setAlert('ok', '✓ Analysis complete!');
+    state.activeTab = 'umap';
+    render();
+  } catch(e) {
+    setAlert('err', 'Pipeline error: ' + e.message);
+    state.activeJob = null;
+    state.jobStatus = null;
+    render();
+  }
+}
+
+function startJob(fileId, step) {
+  state.activeJob = { fileId, step };
+  state.jobStatus = { status:'running', progress:0, message:'Starting...' };
+  render();
+}
+
+async function waitJob(jobId) {
+  return new Promise((resolve, reject) => {
+    const poll = setInterval(async () => {
+      try {
+        const s = await api('GET', `/api/status/${jobId}`);
+        state.jobStatus = s;
+        render();
+        if (s.status === 'done') {
+          clearInterval(poll);
+          resolve(s);
+        } else if (s.status === 'error') {
+          clearInterval(poll);
+          reject(new Error(s.error || s.message));
+        }
+      } catch(e) {
+        clearInterval(poll);
+        reject(e);
+      }
+    }, POLL_MS);
+  });
+}
+
+function setAlert(type, msg) {
+  state.alert = { type, msg };
+  render();
+  if (type !== 'err') setTimeout(() => { state.alert = null; render(); }, 5000);
+}
+
+async function sendChat(question) {
+  if (!question.trim()) return;
+
+  // Add user message and show loading
+  state.chatMessages.push({ role:'u', text: question });
+  state.chatLoading = true;
+  refreshChatMessages();
+
+  try {
+    const res = await fetch(`${API}/api/chat/${state.selectedFile}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question,
+        // Send full conversation history so model remembers context
+        history: state.chatMessages.slice(0, -1), // all except the just-added user msg
+        filename: state.results?.meta?.filename || '',
+      }),
+    });
+
+    if (res.ok) {
+      const d = await res.json();
+      state.chatMessages.push({
+        role: 'a',
+        text: d.answer || '(empty response)',
+        model: d.model_used || '',
+      });
+    } else {
+      // Server returned error — show it
+      let errText = '';
+      try { errText = (await res.json()).detail || await res.text(); }
+      catch { errText = `HTTP ${res.status}`; }
+      state.chatMessages.push({ role:'a', text:`Error from server: ${errText}` });
+    }
+  } catch(e) {
+    state.chatMessages.push({ role:'a', text:`Network error: ${e.message}` });
+  }
+
+  state.chatLoading = false;
+  refreshChatMessages();
+}
+
+// Directly update chat messages in DOM without full render()
+function refreshChatMessages() {
+  const msgs = document.getElementById('chat-msgs');
+  if (!msgs) { render(); return; }
+
+  const html = state.chatMessages.map(m => `
+    <div>
+      <div class="msg ${m.role==='u'?'msg-u':'msg-a'}">${
+        (m.text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')
+      }</div>
+      ${m.model ? `<div class="msg-meta">via ${m.model}</div>` : ''}
+    </div>`).join('') +
+    (state.chatLoading ? '<div class="msg msg-a pulse">Thinking…</div>' : '');
+
+  msgs.innerHTML = html || '<div style="font-size:11px;color:var(--text3);text-align:center;padding:20px">Ask anything about this dataset…</div>';
+  msgs.scrollTop = msgs.scrollHeight;
+
+  // Update send button without full render
+  const btn = document.getElementById('chat-send-btn');
+  if (btn) btn.disabled = state.chatLoading;
+}
+
+// ── Render ────────────────────────────────────────────────────────
+function render() {
+  document.getElementById('root').innerHTML = buildHTML();
+  attachEvents();
+}
+
+function buildHTML() {
+  return `
+    ${buildHeader()}
+    ${state.showHelp ? buildHelpModal() : ''}
+    <div class="layout">
+      <div class="sidebar">
+        ${buildPipelinePanel()}
+        ${buildSettingsPanel()}
+        ${buildFilesPanel()}
+        ${buildPrivacyPanel()}
+      </div>
+      <div class="main">
+        ${state.alert ? buildAlert() : ''}
+        ${state.currentView === 'upload' ? buildUpload() : buildResults()}
+      </div>
+    </div>
+    ${buildFooter()}
+  `;
+}
+
+function buildHelpModal() {
+  return `
+  <div class="modal-overlay" onclick="if(event.target===this){state.showHelp=false;render()}">
+    <div class="modal">
+      <button class="modal-close" onclick="state.showHelp=false;render()">×</button>
+      <h2>How to use GenomicsInsight</h2>
+      <p><strong>1. Upload</strong> — Drop a <code>.h5ad</code> file or try the PBMC3k demo dataset.</p>
+      <p><strong>2. Configure</strong> — Set tissue type and organism in the sidebar for accurate cell type labels.</p>
+      <p><strong>3. Analyze</strong> — Click <em>Run full analysis</em>. The pipeline profiles, filters, clusters, and annotates your data.</p>
+      <p><strong>4. Explore</strong> — Review QC metrics, UMAP plots, cell types, and ask the AI assistant questions.</p>
+      <p><strong>5. Export</strong> — Download the PDF report and JSON results from the Download tab.</p>
+      <p style="margin-top:1rem;font-size:11px;color:var(--text3)">
+        Your data stays on this machine. LLMs receive only statistical summaries — never raw expression matrices.
+      </p>
+      <div class="btn-row" style="margin-top:1rem">
+        <button class="btn btn-primary btn-sm" onclick="state.showHelp=false;render()">Got it</button>
+        <a href="/docs" target="_blank" class="btn btn-ghost btn-sm">API docs</a>
+      </div>
+    </div>
+  </div>`;
+}
+
+function buildFooter() {
+  const ver = state.serverConfig?.version || '1.0';
+  return `
+  <div class="app-footer">
+    GenomicsInsight v${esc(ver)} · Local scRNA-seq analysis ·
+    <a href="/welcome" target="_blank">About</a> ·
+    <a href="/docs" target="_blank">API</a> ·
+    <a href="#" onclick="togglePrivacyPanel();return false">Privacy</a>
+    <div style="margin-top:6px;font-size:10px;color:var(--text3)">
+      Data processed locally · Auto-deleted after ${state.serverConfig?.retention_hours || 24}h
+    </div>
+  </div>`;
+}
+
+function buildPrivacyPanel() {
+  if (!state.showPrivacyPanel) return '';
+  const p = state.privacyReport;
+  return `
+  <div class="card" id="privacy-panel">
+    <div class="card-head">
+      <div class="card-label">Privacy &amp; Data</div>
+      <button class="btn btn-ghost btn-sm" onclick="state.showPrivacyPanel=false;render()">×</button>
+    </div>
+    <div class="card-body">
+      ${p ? `
+        <div class="privacy-item"><span class="privacy-key">Sessions stored</span><span class="privacy-val">${p.data_stored?.n_files ?? '—'}</span></div>
+        <div class="privacy-item"><span class="privacy-key">Total size</span><span class="privacy-val">${p.data_stored?.total_size_mb ?? 0} MB</span></div>
+        <div class="privacy-item"><span class="privacy-key">Retention</span><span class="privacy-val">${p.privacy_settings?.retention_hours ?? 24}h auto-delete</span></div>
+        <div class="privacy-item"><span class="privacy-key">Audit events</span><span class="privacy-val">${p.audit_log?.n_entries ?? '—'}</span></div>
+        <div class="privacy-item"><span class="privacy-key">Offline mode</span><span class="privacy-val">${p.privacy_settings?.offline_mode === 'true' ? 'On' : 'Off'}</span></div>
+      ` : `<div style="font-size:11px;color:var(--text3)">Loading privacy report...</div>`}
+      <div class="divider"></div>
+      <div style="font-size:10px;color:var(--text3);line-height:1.6;margin-bottom:8px">
+        Expression data never leaves this machine. LLMs receive only aggregated statistics and marker gene lists.
+      </div>
+      <button class="btn btn-ghost btn-sm" style="width:100%;color:var(--rose);border-color:rgba(244,63,94,.3)"
+        onclick="purgeAllData()">Delete all stored data</button>
+    </div>
+  </div>`;
+}
+
+function buildHeader() {
+  return `
+  <div class="header">
+    <div class="brand">
+      <div class="brand-name">Genomics<em>Insight</em></div>
+      <div class="brand-tag">v1.0</div>
+    </div>
+    <div class="header-right">
+      <a href="#" class="nav-link" onclick="state.showHelp=true;render();return false">Help</a>
+      <a href="/welcome" class="nav-link" target="_blank">About</a>
+      <div class="status-pill">
+        <div class="status-dot ${state.serverOnline?'dot-on':'dot-off'}"></div>
+        ${state.serverOnline ? 'online' : 'offline'}
+      </div>
+      ${state.serverOnline ? '' : `<button class="btn btn-ghost btn-sm" onclick="checkServer()">Retry</button>`}
+    </div>
+  </div>`;
+}
+
+function buildPipelinePanel() {
+  const job = state.activeJob;
+  const status = state.jobStatus;
+  const r = state.results;
+
+  const steps = [
+    { id:'profile', icon:'◎', name:'Profile dataset',   sub:'Shape, sparsity, metadata',
+      done: !!r?.profile, running: job?.step==='profile' },
+    { id:'qc',      icon:'⬡', name:'Quality control',  sub:'Mito %, filter cells',
+      done: !!r?.qc_summary, running: job?.step==='qc' },
+    { id:'cluster', icon:'⬢', name:'Cluster + UMAP',   sub:'Leiden, dimensionality reduction',
+      done: !!r?.clustering, running: job?.step==='cluster' },
+    { id:'annotate',icon:'◈', name:'Cell type labels',  sub:'LLM annotation per cluster',
+      done: !!r?.annotations, running: false },
+  ];
+
+  const progressBar = (job && status) ? `
+    <div class="prog-wrap">
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text3);margin-bottom:4px;font-family:var(--mono)">
+        <span>${status.message || '...'}</span>
+        <span>${status.progress || 0}%</span>
+      </div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${status.progress||0}%"></div></div>
+    </div>
+  ` : '';
+
+  return `
+  <div class="card">
+    <div class="card-head">
+      <div class="card-head-left">
+        <div class="card-label">Pipeline</div>
+      </div>
+      ${job ? `<div class="spinner"></div>` : ''}
+    </div>
+    <div class="card-body">
+      <div class="pipeline">
+        ${steps.map(s => {
+          const cls = s.running ? 'active' : s.done ? 'done' : 'idle';
+          const iconCls = s.running ? 'si-active' : s.done ? 'si-done' : 'si-idle';
+          const badge = s.running
+            ? `<span class="step-badge sb-running pulse">running</span>`
+            : s.done
+            ? `<span class="step-badge sb-done">done</span>`
+            : `<span class="step-badge sb-idle">waiting</span>`;
+          return `
+          <div class="pipe-step ${cls}">
+            <div class="step-icon ${iconCls}">${s.done ? '✓' : s.icon}</div>
+            <div class="step-info">
+              <div class="step-name">${s.name}</div>
+              <div class="step-sub">${s.sub}</div>
+            </div>
+            ${badge}
+          </div>`;
+        }).join('')}
+      </div>
+      ${progressBar}
+      <div style="margin-top:12px;">
+        <button class="btn btn-primary" style="width:100%"
+          onclick="runPipeline()"
+          ${(!state.selectedFile || !!job) ? 'disabled' : ''}>
+          ${job ? '<span class="spinner"></span> Running...' : '▶ Run full analysis'}
+        </button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function buildSettingsPanel() {
+  const s = state.settings;
+  return `
+  <div class="card">
+    <div class="card-head">
+      <div class="card-label">Settings</div>
+    </div>
+    <div class="card-body">
+      <div class="setting-row">
+        <div class="setting-label"><span>Tissue context</span></div>
+        <input class="setting-input" id="set-tissue" value="${s.tissue}"
+          placeholder="PBMC, lung, brain..."/>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label"><span>Organism</span></div>
+        <select class="setting-select" id="set-organism">
+          <option ${s.organism==='human'?'selected':''}>human</option>
+          <option ${s.organism==='mouse'?'selected':''}>mouse</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label"><span>Min genes/cell</span></div>
+        <input class="setting-input" id="set-mingenes" type="number" value="${s.min_genes}"/>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label"><span>Max mito %</span></div>
+        <input class="setting-input" id="set-maxmito" type="number" value="${s.max_mito}"/>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label"><span>Leiden resolution</span>
+          <span style="color:var(--text3)">auto if empty</span></div>
+        <input class="setting-input" id="set-res" type="number" step="0.1"
+          value="${s.resolution}" placeholder="0.5"/>
+      </div>
+    </div>
+  </div>`;
+}
+
+function buildFilesPanel() {
+  return `
+  <div class="card" id="files-panel">
+    <div class="card-head">
+      <div class="card-label">Files (${state.files.length})</div>
+      <div style="display:flex;gap:5px;">
+        <button class="btn btn-ghost btn-sm" onclick="loadFiles()">↺</button>
+        <button class="btn btn-primary btn-sm" onclick="openUploadNew()" title="Upload new file">+ New</button>
+      </div>
+    </div>
+    ${state.showUploadPanel ? `
+    <div style="padding:10px;border-bottom:1px solid var(--border);background:rgba(91,78,232,.04);">
+      <div style="font-size:10px;color:var(--text2);margin-bottom:7px;font-family:var(--mono)">Upload .h5ad file</div>
+      <div class="upload-zone" style="padding:1rem;text-align:center;cursor:pointer;border-radius:var(--r)"
+        onclick="document.getElementById('sidebar-file-input').click()"
+        ondragover="event.preventDefault();this.style.borderColor='var(--violet2)'"
+        ondragleave="this.style.borderColor=''"
+        ondrop="event.preventDefault();this.style.borderColor='';handleSidebarDrop(event)">
+        <input type="file" id="sidebar-file-input" accept=".h5ad" style="display:none"
+          onchange="handleSidebarUpload(event)"/>
+        <div style="font-size:20px;margin-bottom:5px;opacity:.6">⬡</div>
+        <div style="font-size:11px;color:var(--text2)">Drop .h5ad or click to browse</div>
+      </div>
+      <div style="margin-top:8px;">
+        <div style="font-size:10px;color:var(--text3);margin-bottom:4px;font-family:var(--mono)">Or paste local path:</div>
+        <div style="display:flex;gap:6px;">
+          <input class="setting-input" id="sidebar-path-input"
+            placeholder="/path/to/file.h5ad"
+            style="font-size:10px;padding:5px 8px;flex:1"/>
+          <button class="btn btn-ghost btn-sm" onclick="handleSidebarPath()" style="white-space:nowrap">Open</button>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;font-size:10px"
+        onclick="state.showUploadPanel=false;render()">Cancel</button>
+    </div>` : ''}
+    <div class="card-body" style="max-height:200px;overflow-y:auto;padding:8px;">
+      ${state.files.length === 0
+        ? `<div style="font-size:11px;color:var(--text3);text-align:center;padding:12px">No files yet</div>`
+        : state.files.map(f => {
+            const dots = [
+              f.has_profile ? '#5B4EE8' : '#252540',
+              f.has_qc ? '#10B981' : '#252540',
+              f.has_clustering ? '#F59E0B' : '#252540',
+              f.has_report ? '#F43F5E' : '#252540',
+            ];
+            return `
+            <div class="file-item ${state.selectedFile===f.file_id?'selected':''}"
+              onclick="selectFile('${esc(f.file_id)}')">
+              <div class="fi-name" title="${esc(f.filename)}">${esc(f.filename)}</div>
+              <div class="fi-size">${f.size_mb}MB</div>
+              <div class="fi-dots">
+                ${dots.map(c=>`<div class="fi-dot" style="background:${c}"></div>`).join('')}
+              </div>
+              <button class="btn btn-ghost btn-sm" style="padding:2px 6px;font-size:9px;color:var(--rose)"
+                onclick="event.stopPropagation();deleteFile('${esc(f.file_id)}','${esc(f.filename)}')"
+                title="Delete">×</button>
+            </div>`;
+          }).join('')}
+    </div>
+  </div>`;
+}
+
+function buildAlert() {
+  const a = state.alert;
+  const cls = {err:'alert-err', ok:'alert-ok', info:'alert-info'}[a.type];
+  return `<div class="alert ${cls}">${a.msg}</div>`;
+}
+
+function buildUpload() {
+  const cfg = state.serverConfig;
+  const demoAvail = cfg?.demo_available !== false;
+  const maxMb = cfg?.max_upload_mb || 2048;
+  const localPath = cfg?.enable_local_path !== false;
+
+  return `
+  <div class="card">
+    <div class="card-body">
+      ${!state.selectedFile && state.files.length === 0 ? `
+      <div class="welcome-hero">
+        <h1>Single-cell analysis,<br/><em>explained by AI</em></h1>
+        <p class="welcome-sub">
+          Upload your <code>.h5ad</code> file and get QC plots, UMAP clustering,
+          cell type annotations, and a publication-ready PDF — in under 60 seconds.
+        </p>
+        <div class="trust-row">
+          <span class="trust-badge">🔒 Data stays local</span>
+          <span class="trust-badge">⚡ No coding required</span>
+          <span class="trust-badge">📄 PDF report included</span>
+        </div>
+        <div class="hero-actions">
+          ${demoAvail ? `<button class="btn btn-emerald" onclick="loadDemoDataset()">▶ Try demo dataset</button>` : ''}
+          <button class="btn btn-ghost btn-sm" onclick="state.showHelp=true;render()">How it works</button>
+        </div>
+      </div>
+      <div class="divider"></div>` : ''}
+
+      <div class="upload-zone ${state.isDrag?'drag':''} ${state.isUploading?'drag':''}" id="drop-zone"
+        onclick="${state.isUploading ? '' : "document.getElementById('file-input').click()"}">
+        <input type="file" id="file-input" accept=".h5ad" style="display:none"/>
+        <div class="upload-glyph">${state.isUploading ? '⏳' : '⬡'}</div>
+        <div class="upload-title">${state.isUploading ? 'Uploading...' : 'Drop your <em>.h5ad</em> file here'}</div>
+        <div class="upload-sub" style="margin-bottom:12px">${state.isUploading ? 'Please wait' : 'or click to browse'} · max ${maxMb} MB</div>
+        <div class="upload-formats">
+          <span class="fmt">.h5ad</span>
+          <span class="fmt">AnnData</span>
+          <span class="fmt">scRNA-seq</span>
+        </div>
+        ${state.isUploading ? `
+        <div class="upload-progress">
+          <div class="upload-progress-label"><span>Uploading</span><span id="upload-pct">${state.uploadProgress}%</span></div>
+          <div class="prog-bar"><div class="prog-fill" id="upload-bar" style="width:${state.uploadProgress}%"></div></div>
+        </div>` : ''}
+      </div>
+
+      ${localPath ? `
+      <div style="margin-top:14px;padding:12px;background:var(--ink2);border-radius:var(--r);border:1px solid var(--border)">
+        <div style="font-size:11px;color:var(--text2);margin-bottom:7px;font-family:var(--mono)">
+          Or open a local file path (for large files — no upload needed):
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input class="setting-input" id="local-path-input"
+            placeholder="/Users/you/data/experiment.h5ad"
+            style="flex:1;font-size:11px;"/>
+          <button class="btn btn-ghost btn-sm" onclick="handleLocalPath()">Open</button>
+        </div>
+        <div style="font-size:10px;color:var(--text3);margin-top:5px">
+          Server reads directly from disk — works with 500GB+ files
+        </div>
+      </div>` : ''}
+
+      ${state.files.length > 0 ? `
+      <div style="margin-top:12px;">
+        <div style="font-size:11px;color:var(--text2);margin-bottom:8px">Recent files:</div>
+        ${state.files.slice(0,5).map(f => `
+          <div class="file-item" onclick="selectFile('${esc(f.file_id)}')">
+            <div class="fi-name">${esc(f.filename)}</div>
+            <div class="fi-size">${f.size_mb}MB</div>
+          </div>`).join('')}
+      </div>` : ''}
+    </div>
+  </div>`;
+}
+
+function buildResults() {
+  const r = state.results;
+  if (!r) return `<div class="card"><div class="card-body">
+    <div class="empty"><div class="empty-icon">◎</div><p>Loading results...</p></div>
+  </div></div>`;
+
+  const tabs = [
+    { id:'overview',  label:'Overview' },
+    { id:'umap',      label:'UMAP' },
+    { id:'celltypes', label:'Cell Types' },
+    { id:'chat',      label:'Ask AI' },
+    { id:'interpret', label:'🔬 Interpret' },
+    { id:'stats',     label:'📊 Stats Advisor' },
+    { id:'download',  label:'Download' },
+  ];
+
+  return `
+  <div class="card">
+    <div class="card-head">
+      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+        ${tabs.map(t => `
+          <button class="btn btn-sm ${state.activeTab===t.id?'btn-primary':'btn-ghost'}"
+            onclick="switchTab('${t.id}')">${t.label}</button>
+        `).join('')}
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="font-size:10px;color:var(--text3);font-family:var(--mono)">
+          ${r.meta?.filename || ''}
+        </div>
+        <button class="btn btn-ghost btn-sm"
+          onclick="goToUpload()"
+          title="Upload a different file"
+          style="font-size:10px;padding:3px 10px;">
+          + Upload new
+        </button>
+      </div>
+    </div>
+    <div class="card-body">
+      ${state.activeTab==='overview'  ? buildOverviewTab(r)   : ''}
+      ${state.activeTab==='umap'      ? buildUmapTab(r)       : ''}
+      ${state.activeTab==='celltypes' ? buildCellTypesTab(r)  : ''}
+      ${state.activeTab==='chat'      ? buildChatTab(r)       : ''}
+      ${state.activeTab==='interpret' ? buildInterpretTab(r)  : ''}
+      ${state.activeTab==='stats'     ? buildStatsTab(r)      : ''}
+      ${state.activeTab==='download'  ? buildDownloadTab(r)   : ''}
+    </div>
+  </div>`;
+}
+
+function buildOverviewTab(r) {
+  const p = r.profile;
+  const q = r.qc_summary;
+  const c = r.clustering;
+  const a = r.annotations;
+
+  const hasAll = p && q && c && a;
+
+  return `
+  <div class="results">
+    ${!p ? `
+      <div class="empty">
+        <div class="empty-icon">◎</div>
+        <p>No analysis yet.<br>Configure settings and click <strong>Run full analysis</strong>.</p>
+      </div>` : ''}
+
+    ${p ? `
+    <div>
+      <div class="section-title">Dataset</div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-n">${(p.shape?.n_cells||0).toLocaleString()}</div><div class="stat-l">cells</div></div>
+        <div class="stat-box"><div class="stat-n">${(p.shape?.n_genes||0).toLocaleString()}</div><div class="stat-l">genes</div></div>
+        <div class="stat-box"><div class="stat-n">${p.matrix?.sparsity ? (p.matrix.sparsity*100).toFixed(0)+'%' : '—'}</div><div class="stat-l">sparsity</div></div>
+        <div class="stat-box"><div class="stat-n">${p.matrix?.counts_per_cell?.median?.toLocaleString()||'—'}</div><div class="stat-l">median UMI</div></div>
+      </div>
+    </div>` : ''}
+
+    ${q ? `
+    <div>
+      <div class="section-title" style="margin-top:4px">Quality Control
+        <span class="q-badge ${q.pct_removed<5?'qg':q.pct_removed<20?'qa':'qb'}">
+          ${q.pct_removed < 5 ? 'PASS' : q.pct_removed < 20 ? 'REVIEW' : 'FAIL'}
+        </span>
+      </div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-n">${q.n_cells_after?.toLocaleString()}</div><div class="stat-l">cells after QC</div></div>
+        <div class="stat-box"><div class="stat-n">${q.pct_removed?.toFixed(1)}%</div><div class="stat-l">cells removed</div></div>
+        <div class="stat-box"><div class="stat-n">${q.after_filter?.mean_mito_pct?.toFixed(1)}%</div><div class="stat-l">mean mito %</div></div>
+        <div class="stat-box"><div class="stat-n">${q.n_mito_genes}</div><div class="stat-l">mito genes</div></div>
+      </div>
+    </div>` : ''}
+
+    ${c ? `
+    <div>
+      <div class="section-title" style="margin-top:4px">Clustering</div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-n">${c.n_clusters}</div><div class="stat-l">clusters</div></div>
+        <div class="stat-box"><div class="stat-n">${c.resolution}</div><div class="stat-l">resolution</div></div>
+        <div class="stat-box"><div class="stat-n">${c.n_hvg?.toLocaleString()}</div><div class="stat-l">HVGs used</div></div>
+        <div class="stat-box"><div class="stat-n">${c.variance_explained_pct}%</div><div class="stat-l">variance explained</div></div>
+      </div>
+    </div>` : ''}
+
+    ${a ? `
+    <div>
+      <div class="section-title" style="margin-top:4px">Biological Summary</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;
+        padding:10px 12px;background:var(--ink2);border-radius:var(--r);
+        border:1px solid var(--border);margin-bottom:10px">
+        ${a.summary || ''}
+      </div>
+      <button class="btn btn-primary btn-sm"
+        onclick="generateInterpretation()"
+        style="font-size:11px"
+        ${state.interpretLoading ? 'disabled' : ''}>
+        ${state.interpretLoading
+          ? '<span class="spinner"></span> Generating deep interpretation…'
+          : '🔬 Generate full biological interpretation'}
+      </button>
+      ${state.interpretation ? `
+      <div style="margin-top:10px;padding:12px 14px;background:var(--ink2);
+        border-radius:var(--r);border:1px solid var(--border)">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--violet2);margin-bottom:8px">
+          BIOLOGICAL INTERPRETATION · via ${state.interpretation.model_used || ''}
+        </div>
+        <div style="font-size:12px;color:var(--text);line-height:1.8;white-space:pre-line">
+          ${(state.interpretation.narrative || '').replace(/</g,'&lt;')}
+        </div>
+        ${state.interpretation.key_findings?.length ? `
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+          <div style="font-size:10px;font-family:var(--mono);color:var(--violet2);margin-bottom:6px">KEY FINDINGS</div>
+          ${renderFindingsList(state.interpretation.key_findings)}
+        </div>` : ''}
+      </div>` : ''}
+    </div>` : ''}
+  </div>`;
+}
+
+function buildUmapTab(r) {
+  if (!r.files?.umap_4panel) return `
+    <div class="empty">
+      <div class="empty-icon">⬢</div>
+      <p>UMAP not yet generated.<br>Run the full analysis pipeline first.</p>
+    </div>`;
+
+  const id = state.selectedFile;
+  const ts = Date.now();
+  return `
+  <div>
+    <div class="section-title" style="margin-bottom:10px">UMAP Analysis</div>
+    <img class="umap-img"
+      src="${API}/api/download/${id}/umap_4panel.png?t=${ts}"
+      alt="UMAP 4-panel"
+      onerror="this.style.display='none'"
+    />
+    ${r.files?.umap_clusters ? `
+    <div style="margin-top:10px;">
+      <div style="font-size:11px;color:var(--text2);margin-bottom:6px">Cluster view:</div>
+      <img class="umap-img"
+        src="${API}/api/download/${id}/umap_clusters.png?t=${ts}"
+        alt="UMAP clusters"
+        onerror="this.style.display='none'"
+      />
+    </div>` : ''}
+  </div>`;
+}
+
+function buildCellTypesTab(r) {
+  if (!r.annotations) return `
+    <div class="empty">
+      <div class="empty-icon">◈</div>
+      <p>Cell type annotation not yet run.<br>Complete the full pipeline first.</p>
+    </div>`;
+
+  const ann = r.annotations.annotations || {};
+  const model = r.annotations._meta?.model_used || 'unknown';
+  const clusters = r.clustering?.cluster_sizes || {};
+
+  return `
+  <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <div class="section-title">Cell Type Annotations</div>
+      <span class="model-badge">via ${model}</span>
+    </div>
+
+    <div style="font-size:12px;color:var(--text2);line-height:1.7;
+      padding:10px 12px;background:var(--ink2);border-radius:var(--r);
+      border:1px solid var(--border);margin-bottom:12px">
+      ${r.annotations.summary || ''}
+    </div>
+
+    <table class="ct-table">
+      <thead>
+        <tr>
+          <th>Cluster</th>
+          <th>Cell Type</th>
+          <th>Cells</th>
+          <th>Confidence</th>
+          <th>Key Markers</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${Object.entries(ann)
+          .sort((a,b) => parseInt(a[0])-parseInt(b[0]))
+          .map(([cl, info]) => {
+            const conf = info.confidence || '?';
+            const confCls = conf==='high'?'conf-high':conf==='medium'?'conf-med':'conf-low';
+            const color = PALETTE[parseInt(cl) % PALETTE.length];
+            const nCells = clusters[cl] || '?';
+            const markers = (info.key_markers||[]).slice(0,3).join(', ');
+            return `
+            <tr>
+              <td>
+                <span class="cluster-dot" style="background:${color}"></span>
+                ${cl}
+              </td>
+              <td style="color:var(--text);font-weight:500">${info.cell_type||'?'}</td>
+              <td style="font-family:var(--mono);color:var(--text2)">${typeof nCells==='number'?nCells.toLocaleString():nCells}</td>
+              <td><span class="${confCls}">${conf}</span></td>
+              <td style="font-family:var(--mono);font-size:10px;color:var(--text3)">${markers}</td>
+            </tr>`;
+          }).join('')}
+      </tbody>
+    </table>
+
+    <div style="margin-top:12px;font-size:11px;color:var(--text3)">
+      Tissue: ${r.annotations._meta?.tissue || '?'} ·
+      Organism: ${r.annotations._meta?.organism || '?'} ·
+      Overall confidence: ${r.annotations.annotation_confidence || '?'}
+    </div>
+  </div>`;
+}
+
+function buildChatTab(r) {
+  const questions = r.annotations?.annotations
+    ? ['What cell types are present?',
+       'Should I sub-cluster any population?',
+       'What analyses should I run next?']
+    : [];
+
+  const msgs = state.chatMessages.map(m =>
+    `<div><div class="msg ${m.role==='u'?'msg-u':'msg-a'}">${
+      m.text.replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    }</div></div>`
+  ).join('') + (state.chatLoading
+    ? '<div class="msg msg-a pulse">Thinking…</div>' : '');
+
+  return `
+  <div>
+    <div class="section-title" style="margin-bottom:8px">Ask about your dataset</div>
+    ${questions.length ? `<div style="margin-bottom:8px">${
+      questions.map(q=>`<span class="chip" onclick='sendChat(${JSON.stringify(q)})'>${q}</span>`).join('')
+    }</div>` : ''}
+    <div style="border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;background:var(--ink2);">
+      <div id="chat-msgs" style="min-height:80px;max-height:280px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;">
+        ${msgs || '<div style="font-size:11px;color:var(--text3);text-align:center;padding:20px">Ask anything about this dataset…</div>'}
+      </div>
+      <div style="display:flex;gap:8px;padding:10px;border-top:1px solid var(--border);">
+        <input
+          id="chat-in"
+          class="chat-input"
+          placeholder="Ask anything about your dataset…"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+          value=""
+          style="flex:1"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();doSendChat();}"
+        />
+        <button class="btn btn-primary btn-sm" id="chat-send-btn"
+          onclick="doSendChat()" ${state.chatLoading?'disabled':''}>Send</button>
+      </div>
+    </div>
+  </div>`;}
+
+function buildInterpretTab(r) {
+  const interp = state.interpretation;
+  return `
+  <div>
+    <div class="section-title" style="margin-bottom:10px">
+      🔬 Deep Biological Interpretation
+    </div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.7">
+      This section generates a scientific narrative — like a Results section written by
+      a senior computational biologist. It interprets what your data means biologically,
+      not just what the numbers are.
+    </div>
+
+    ${!interp && !state.interpretLoading ? `
+    <button class="btn btn-primary" onclick="generateInterpretation()">
+      🔬 Generate biological interpretation
+    </button>` : ''}
+
+    ${state.interpretLoading ? `
+    <div style="display:flex;align-items:center;gap:10px;padding:16px;
+      background:var(--ink2);border-radius:var(--r);border:1px solid var(--border)">
+      <div class="spinner"></div>
+      <span style="font-size:12px;color:var(--text2)">
+        Generating deep biological interpretation via Gemini…
+      </span>
+    </div>` : ''}
+
+    ${interp ? `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+
+      <div style="padding:16px;background:var(--ink2);border-radius:var(--r2);
+        border:1px solid var(--border);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--violet2);
+          margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
+          <span>BIOLOGICAL NARRATIVE</span>
+          <span class="model-badge">via ${interp.model_used || ''}</span>
+        </div>
+        <div style="font-size:13px;color:var(--text);line-height:1.9;
+          font-family:'Outfit',sans-serif;">
+          ${(interp.narrative || '').replace(/\n\n/g,'</p><p style=\"margin-top:10px\">').replace(/\n/g,' ')}
+        </div>
+      </div>
+
+      ${interp.key_findings?.length ? `
+      <div style="padding:14px;background:var(--ink2);border-radius:var(--r2);
+        border:1px solid var(--border);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--violet2);margin-bottom:10px">
+          KEY FINDINGS
+        </div>
+        ${interp.key_findings.map((f,i) => `
+          <div style="display:flex;gap:10px;margin-bottom:8px;align-items:flex-start;">
+            <span style="font-size:11px;font-weight:600;color:var(--violet2);
+              min-width:18px;margin-top:1px">${i+1}.</span>
+            <span style="font-size:12px;color:var(--text2);line-height:1.65">${f}</span>
+          </div>`).join('')}
+      </div>` : ''}
+
+      ${interp.biological_implications ? `
+      <div style="padding:14px;background:rgba(91,78,232,.06);border-radius:var(--r2);
+        border:1px solid rgba(91,78,232,.2);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--violet2);margin-bottom:8px">
+          BIOLOGICAL IMPLICATIONS
+        </div>
+        <div style="font-size:12px;color:var(--text);line-height:1.75">
+          ${interp.biological_implications}
+        </div>
+      </div>` : ''}
+
+      ${interp.next_steps?.length ? `
+      <div style="padding:14px;background:var(--ink2);border-radius:var(--r2);
+        border:1px solid var(--border);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--emerald);margin-bottom:10px">
+          RECOMMENDED NEXT ANALYSES
+        </div>
+        ${interp.next_steps.map((s,i) => `
+          <div style="display:flex;gap:10px;margin-bottom:8px;align-items:flex-start;">
+            <span style="width:20px;height:20px;border-radius:50%;background:rgba(16,185,129,.15);
+              color:var(--emerald);font-size:10px;font-weight:600;display:flex;align-items:center;
+              justify-content:center;flex-shrink:0;">${i+1}</span>
+            <span style="font-size:12px;color:var(--text2);line-height:1.65">${s}</span>
+          </div>`).join('')}
+      </div>` : ''}
+
+      <button class="btn btn-ghost btn-sm" onclick="generateInterpretation()"
+        style="align-self:flex-start">
+        ↺ Regenerate interpretation
+      </button>
+    </div>` : ''}
+  </div>`;}
+
+function buildStatsTab(r) {
+  const result = state.statsAdvisor;
+  return `
+  <div>
+    <div class="section-title" style="margin-bottom:6px">
+      📊 Statistical Test Advisor
+    </div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.7">
+      Not sure which statistical test to use? Describe your research question and
+      the advisor will recommend the right test with reasoning, assumptions, and code.
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <div style="font-size:10px;font-family:var(--mono);color:var(--text2);margin-bottom:6px">
+        YOUR RESEARCH QUESTION
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <input class="chat-input" id="stats-q-input"
+          placeholder="e.g. How do I compare gene expression between T cells and B cells?"
+          style="flex:1;font-size:12px;"
+          value="${state.statsQuestion || ''}"
+          oninput="state.statsQuestion=this.value"
+          onkeydown="if(event.key==='Enter')askStatsAdvisor()"/>
+        <button class="btn btn-primary btn-sm"
+          onclick="askStatsAdvisor()"
+          ${state.statsLoading ? 'disabled' : ''}>
+          ${state.statsLoading ? '<span class="spinner"></span>' : 'Ask'}
+        </button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${[
+          'Compare expression between cell types',
+          'Find differentially expressed genes',
+          'Test if clusters are significantly different',
+          'Compare between disease and healthy cells',
+          'Identify marker genes per cluster',
+        ].map(q => `<span class="chip"
+          onclick="state.statsQuestion=${JSON.stringify(q)};askStatsAdvisor()">${q}</span>`
+        ).join('')}
+      </div>
+    </div>
+
+    ${state.statsLoading ? `
+    <div style="display:flex;align-items:center;gap:10px;padding:14px;
+      background:var(--ink2);border-radius:var(--r);border:1px solid var(--border)">
+      <div class="spinner"></div>
+      <span style="font-size:12px;color:var(--text2)">Analysing your question…</span>
+    </div>` : ''}
+
+    ${result && !state.statsLoading ? `
+    <div style="display:flex;flex-direction:column;gap:12px;">
+
+      <div style="padding:14px;background:rgba(16,185,129,.06);border-radius:var(--r2);
+        border:1px solid rgba(16,185,129,.2);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--emerald);margin-bottom:6px">
+          RECOMMENDED TEST
+        </div>
+        <div style="font-size:15px;font-weight:500;color:var(--text);margin-bottom:6px">
+          ${result.recommended_test || ''}
+        </div>
+        <div style="font-size:12px;color:var(--text2);line-height:1.7">
+          ${result.why || ''}
+        </div>
+      </div>
+
+      ${result.assumptions?.length ? `
+      <div style="padding:14px;background:var(--ink2);border-radius:var(--r2);
+        border:1px solid var(--border);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--amber);margin-bottom:8px">
+          ASSUMPTIONS & WHETHER YOUR DATA MEETS THEM
+        </div>
+        ${result.assumptions.map(a => `
+          <div style="font-size:11px;color:var(--text2);line-height:1.6;
+            margin-bottom:4px;display:flex;gap:7px;">
+            <span style="color:var(--amber)">·</span>${a}
+          </div>`).join('')}
+        ${result.meets_assumptions ? `
+        <div style="margin-top:8px;padding:8px;background:rgba(16,185,129,.06);
+          border-radius:var(--r);border:1px solid rgba(16,185,129,.2);
+          font-size:11px;color:var(--text2)">
+          ${result.meets_assumptions}
+        </div>` : ''}
+      </div>` : ''}
+
+      ${result.alternatives?.length ? `
+      <div style="padding:14px;background:var(--ink2);border-radius:var(--r2);
+        border:1px solid var(--border);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--text2);margin-bottom:8px">
+          ALTERNATIVE TESTS
+        </div>
+        ${result.alternatives.map(alt => `
+          <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);">
+            <div style="font-size:12px;font-weight:500;color:var(--text)">${alt.test || ''}</div>
+            <div style="font-size:11px;color:var(--text2);margin-top:2px">${alt.when_to_use || ''}</div>
+            <div style="font-size:10px;color:var(--text3);margin-top:2px">Trade-off: ${alt.tradeoff || ''}</div>
+          </div>`).join('')}
+      </div>` : ''}
+
+      ${result.scanpy_code ? `
+      <div style="padding:14px;background:var(--ink2);border-radius:var(--r2);
+        border:1px solid var(--border);">
+        <div style="font-size:10px;font-family:var(--mono);color:var(--violet2);margin-bottom:8px">
+          SCANPY / PYTHON CODE
+        </div>
+        <pre style="font-family:var(--mono);font-size:11px;color:#93C5FD;
+          line-height:1.7;overflow-x:auto;white-space:pre-wrap">${
+          result.scanpy_code.replace(/</g,'&lt;')
+        }</pre>
+      </div>` : ''}
+
+      ${result.interpretation_guide ? `
+      <div style="padding:12px 14px;background:rgba(91,78,232,.06);border-radius:var(--r);
+        border:1px solid rgba(91,78,232,.2);font-size:12px;color:var(--text2);line-height:1.7;">
+        <strong style="color:var(--violet2);font-size:10px;font-family:var(--mono)">
+          HOW TO INTERPRET RESULTS · </strong>
+        ${result.interpretation_guide}
+      </div>` : ''}
+
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span class="model-badge">via ${result.model_used || ''}</span>
+        <button class="btn btn-ghost btn-sm" onclick="askStatsAdvisor()">↺ Re-ask</button>
+      </div>
+    </div>` : ''}
+  </div>`;}
+
+function buildDownloadTab(r) {
+  const id = state.selectedFile;
+  const files = r.files || {};
+
+  const items = [
+    { key:'report_pdf',    label:'PDF Report',        file:'genomicsinsight_report.pdf',  icon:'📄', desc:'Publication-ready QC + analysis report' },
+    { key:'qc_plot',       label:'QC Plots',          file:'qc_plots.png',         icon:'📊', desc:'6-panel QC histogram figure' },
+    { key:'umap_4panel',   label:'UMAP (4-panel)',    file:'umap_4panel.png',      icon:'🗺', desc:'Clusters, mito%, UMI, cell types' },
+    { key:'umap_clusters', label:'UMAP (clusters)',   file:'umap_clusters.png',    icon:'⬢', desc:'Clean cluster UMAP for publications' },
+  ];
+
+  const jsonFiles = [
+    { label:'Profile JSON',      file:'profile.json',            desc:'Dataset statistics' },
+    { label:'QC Summary',        file:'qc_summary.json',         desc:'QC metrics and thresholds' },
+    { label:'Clustering Summary',file:'clustering_summary.json', desc:'Pipeline parameters + cluster sizes' },
+    { label:'Marker Genes',      file:'marker_genes.json',       desc:'Top markers per cluster' },
+    { label:'Annotations',       file:'annotations.json',        desc:'LLM cell type labels' },
+  ];
+
+  return `
+  <div>
+    <div class="section-title" style="margin-bottom:10px">Download Results</div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
+      ${items.map(item => {
+        const available = files[item.key];
+        return `
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;
+          background:var(--ink2);border-radius:var(--r);
+          border:1px solid ${available?'var(--border)':'var(--border)'};
+          opacity:${available?1:.4}">
+          <span style="font-size:16px">${item.icon}</span>
+          <div style="flex:1">
+            <div style="font-size:12px;font-weight:500;color:var(--text)">${item.label}</div>
+            <div style="font-size:10px;color:var(--text3)">${item.desc}</div>
+          </div>
+          ${available
+            ? `<a href="${API}/api/download/${id}/${item.file}" download
+                class="btn btn-emerald btn-sm">↓ Download</a>`
+            : `<span style="font-size:10px;color:var(--text3)">not yet</span>`}
+        </div>`;
+      }).join('')}
+    </div>
+
+    <div class="divider"></div>
+    <div style="font-size:11px;color:var(--text2);margin-bottom:8px">Data files (JSON)</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      ${jsonFiles.map(f => `
+        <a href="${API}/api/download/${id}/${f.file}" download
+          class="btn btn-ghost btn-sm" title="${f.desc}">${f.label}</a>
+      `).join('')}
+    </div>
+  </div>`;
+}
+
+// ── Event attachment ───────────────────────────────────────────────
+function attachEvents() {
+  // File input
+  const fi = document.getElementById('file-input');
+  if (fi) fi.addEventListener('change', e => {
+    if (e.target.files[0]) uploadFile(e.target.files[0]);
+  });
+
+  // Drag and drop
+  const dz = document.getElementById('drop-zone');
+  if (dz) {
+    dz.addEventListener('dragover', e => { e.preventDefault(); state.isDrag=true; render(); });
+    dz.addEventListener('dragleave', () => { state.isDrag=false; render(); });
+    dz.addEventListener('drop', e => {
+      e.preventDefault(); state.isDrag=false;
+      if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+    });
+  }
+
+  // Settings sync
+  ['tissue','organism','mingenes','maxmito','res'].forEach(id => {
+    const el = document.getElementById(`set-${id}`);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      const map = {tissue:'tissue',organism:'organism',mingenes:'min_genes',maxmito:'max_mito',res:'resolution'};
+      state.settings[map[id]] = el.value;
+    });
+  });
+
+  // Restore draft text and focus after render
+  if (state.activeTab === 'chat') {
+    const ci = document.getElementById('chat-in');
+    if (ci) {
+      // Restore text — put cursor at end
+      const wasFocused = (document.activeElement === ci);
+      ci.value = state.chatDraft || '';
+      ci.oninput = () => { state.chatDraft = ci.value; };
+      // Always restore focus when on chat tab — user expects to type
+      const sel = ci.value.length;
+      ci.focus();
+      ci.setSelectionRange(sel, sel);
+    }
+    const cm = document.getElementById('chat-msgs');
+    if (cm) cm.scrollTop = cm.scrollHeight;
+  }
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  render();
+}
+
+function sendChatMsg(preset) {
+  // Legacy — kept for compatibility
+  if (preset) sendChat(preset);
+  else sendChatFromInput();
+}
+
+function handleLocalPath() {
+  const el = document.getElementById('local-path-input');
+  if (el && el.value.trim()) openLocalPath(el.value.trim());
+}
+
+
+// ── Upload helpers ───────────────────────────────────────────────
+function resetFileInputs() {
+  ['file-input', 'sidebar-file-input'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+function showUploadPanel() {
+  state.showUploadPanel = !state.showUploadPanel;
+  render();
+  if (state.showUploadPanel) {
+    requestAnimationFrame(() => {
+      document.getElementById('files-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+}
+
+function openUploadNew() {
+  if (state.currentView === 'results') {
+    goToUpload();
+    return;
+  }
+  showUploadPanel();
+}
+
+async function togglePrivacyPanel() {
+  state.showPrivacyPanel = !state.showPrivacyPanel;
+  if (state.showPrivacyPanel) await loadPrivacyReport();
+  render();
+}
+
+function handleSidebarUpload(e) {
+  const file = e.target.files[0];
+  if (file) {
+    state.showUploadPanel = false;
+    uploadFile(file);
+  }
+}
+
+function handleSidebarDrop(e) {
+  const file = e.dataTransfer.files[0];
+  if (file) {
+    state.showUploadPanel = false;
+    uploadFile(file);
+  }
+}
+
+function handleSidebarPath() {
+  const input = document.getElementById('sidebar-path-input');
+  if (input && input.value.trim()) {
+    state.showUploadPanel = false;
+    openLocalPath(input.value.trim());
+  }
+}
+
+// ── Biological interpretation ────────────────────────────────────
+async function generateInterpretation() {
+  if (!state.selectedFile) return;
+  state.interpretLoading = true;
+  render();
+  try {
+    // Try cached first
+    try {
+      const cached = await api('GET', `/api/interpret/${state.selectedFile}`);
+      state.interpretation = cached;
+      state.interpretLoading = false;
+      state.activeTab = 'interpret';
+      render();
+      return;
+    } catch {}
+
+    // Generate fresh
+    const result = await api('POST', `/api/interpret/${state.selectedFile}`);
+    state.interpretation = result;
+    state.activeTab = 'interpret';
+  } catch(e) {
+    setAlert('err', `Interpretation failed: ${e.message}`);
+  }
+  state.interpretLoading = false;
+  render();
+}
+
+// ── Stats advisor ─────────────────────────────────────────────────
+async function askStatsAdvisor() {
+  if (!state.selectedFile) return;
+  const question = state.statsQuestion ||
+    document.getElementById('stats-q-input')?.value?.trim() || '';
+  state.statsLoading = true;
+  render();
+  try {
+    const result = await api('POST',
+      `/api/stats-advisor/${state.selectedFile}`,
+      { question }
+    );
+    state.statsAdvisor = result;
+    state.activeTab = 'stats';
+  } catch(e) {
+    setAlert('err', `Stats advisor failed: ${e.message}`);
+  }
+  state.statsLoading = false;
+  render();
+}
+
+// ── Navigation helpers ───────────────────────────────────────────
+function goToUpload() {
+  state.currentView     = 'upload';
+  state.selectedFile    = null;
+  state.results         = null;
+  state.umapUrl         = null;
+  state.chatMessages    = [];
+  state.chatDraft       = '';
+  state.interpretation  = null;
+  state.statsAdvisor    = null;
+  state.activeTab       = 'overview';
+  state.showUploadPanel = false;
+  state.activeJob       = null;
+  state.jobStatus       = null;
+  render();
+}
+
+// ── Chat send function ───────────────────────────────────────────
+function doSendChat() {
+  const input = document.getElementById('chat-in');
+  if (!input) return;
+  const q = input.value.trim();
+  if (!q || state.chatLoading) return;
+  input.value = '';
+  state.chatDraft = '';
+  sendChat(q);
+}
+function sendChatFromInput() { doSendChat(); }
+
+
+// ── Render helpers ────────────────────────────────────────────────
+function renderFindingsList(findings) {
+  if (!findings || !findings.length) return '';
+  return findings.map(function(f, i) {
+    var escaped = (f || '').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return '<div style="font-size:11px;color:var(--text2);line-height:1.6;' +
+           'margin-bottom:6px;display:flex;gap:7px;">' +
+           '<span style="color:var(--violet2);font-weight:600;min-width:16px">' +
+           (i+1) + '.</span>' +
+           '<span>' + escaped + '</span></div>';
+  }).join('');
+}
+
+function renderNextStepsList(steps) {
+  if (!steps || !steps.length) return '';
+  return steps.map(function(s, i) {
+    var escaped = (s || '').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return '<div style="display:flex;gap:8px;margin-bottom:8px;align-items:flex-start;">' +
+           '<span style="width:20px;height:20px;border-radius:50%;' +
+           'background:rgba(16,185,129,.15);color:var(--emerald);' +
+           'font-size:10px;font-weight:600;display:flex;align-items:center;' +
+           'justify-content:center;flex-shrink:0;">' + (i+1) + '</span>' +
+           '<span style="font-size:12px;color:var(--text2);line-height:1.65">' +
+           escaped + '</span></div>';
+  }).join('');
+}
+
+async function purgeAllData() {
+  const key = prompt('Type DELETE to permanently remove all stored data:');
+  if (key !== 'DELETE') return;
+  const adminKey = prompt('Admin key (leave blank if not configured):') || '';
+  try {
+    const opts = { method: 'POST', headers: {} };
+    if (adminKey) opts.headers['X-Admin-Key'] = adminKey;
+    const r = await fetch(API + '/api/privacy/purge', opts);
+    if (!r.ok) throw new Error(await r.text());
+    setAlert('ok', 'All data permanently deleted');
+    state.privacyReport = null;
+    goToUpload();
+    await loadFiles();
+  } catch(e) {
+    setAlert('err', 'Purge failed: ' + e.message);
+  }
+}
+
+// ── Boot ──────────────────────────────────────────────────────────
+async function boot() {
+  await Promise.all([checkServer(), loadConfig(), loadPrivacyReport()]);
+  await loadFiles();
+  render();
+}
+boot();
+setInterval(checkServer, 10000);
+</script>
+</body>
+</html>

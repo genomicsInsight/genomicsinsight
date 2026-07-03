@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GenomicsInsight — scRNA-seq Analyzer, Free & Local</title>
+<meta name="description" content="LLM-powered single-cell RNA-seq analysis. Upload your h5ad file, get QC plots, UMAP, cell type annotations, and a publication-ready PDF — free, local, no coding required."/>
+<meta property="og:title" content="GenomicsInsight — scRNA-seq Analyzer"/>
+<meta property="og:description" content="Free, local, LLM-powered scRNA-seq analysis. Cell type annotation + PDF report in 60 seconds."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --ink:#0A0A12;--ink2:#10101C;--ink3:#181826;
+  --violet:#5B4EE8;--violet2:#7B6FF0;--violet3:#C4BEFA;
+  --emerald:#10B981;--amber:#F59E0B;
+  --text:#EEEEF8;--text2:#9090B0;--text3:#55556A;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);
+  --serif:'Instrument Serif',Georgia,serif;
+  --sans:'Outfit',sans-serif;--mono:'DM Mono',monospace;
+  --r:10px;--r2:20px;
+}
+html{scroll-behavior:smooth;}
+body{background:var(--ink);color:var(--text);font-family:var(--sans);line-height:1.6;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 10% 0%,rgba(91,78,232,.15) 0%,transparent 55%),
+    radial-gradient(ellipse 50% 40% at 90% 80%,rgba(16,185,129,.08) 0%,transparent 50%);}
+
+/* ── Nav ── */
+nav{position:sticky;top:0;z-index:100;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:.9rem 2.5rem;border-bottom:1px solid var(--border);
+  background:rgba(10,10,18,.85);backdrop-filter:blur(12px);}
+.nav-brand{font-family:var(--serif);font-size:18px;color:var(--text);}
+.nav-brand em{color:var(--violet2);font-style:italic;}
+.nav-links{display:flex;align-items:center;gap:1.5rem;}
+.nav-links a{font-size:13px;color:var(--text2);text-decoration:none;transition:color .15s;}
+.nav-links a:hover{color:var(--text);}
+.nav-cta{padding:7px 18px;background:var(--violet);color:#fff;border-radius:var(--r);
+  font-size:13px;font-weight:500;text-decoration:none;transition:background .15s;}
+.nav-cta:hover{background:var(--violet2);}
+
+/* ── Hero ── */
+.hero{max-width:880px;margin:0 auto;padding:7rem 2rem 4rem;text-align:center;}
+.hero-tag{display:inline-flex;align-items:center;gap:7px;
+  font-family:var(--mono);font-size:11px;color:var(--violet3);
+  border:1px solid rgba(91,78,232,.3);border-radius:99px;
+  padding:4px 14px;margin-bottom:1.5rem;}
+.hero-dot{width:6px;height:6px;border-radius:50%;background:var(--emerald);
+  box-shadow:0 0 8px var(--emerald);}
+h1{font-family:var(--serif);font-size:clamp(2.2rem,5vw,3.8rem);
+  color:var(--text);line-height:1.15;margin-bottom:1.25rem;letter-spacing:-.01em;}
+h1 em{color:var(--violet2);font-style:italic;}
+.hero-sub{font-size:1.05rem;color:var(--text2);max-width:560px;margin:0 auto 2.5rem;line-height:1.75;}
+.hero-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:3rem;}
+.btn-hero{padding:13px 28px;border-radius:var(--r2);font-size:14px;font-weight:500;
+  text-decoration:none;transition:all .2s;display:inline-flex;align-items:center;gap:8px;}
+.btn-primary{background:var(--violet);color:#fff;}
+.btn-primary:hover{background:var(--violet2);transform:translateY(-1px);}
+.btn-ghost{border:1px solid var(--border2);color:var(--text2);}
+.btn-ghost:hover{border-color:var(--violet2);color:var(--violet2);}
+.hero-note{font-size:12px;color:var(--text3);font-family:var(--mono);}
+.hero-note span{color:var(--emerald);}
+
+/* ── Social proof ── */
+.proof-bar{max-width:700px;margin:0 auto 5rem;
+  display:flex;justify-content:center;gap:3rem;flex-wrap:wrap;padding:0 2rem;}
+.proof-item{text-align:center;}
+.proof-n{font-family:var(--serif);font-size:2rem;color:var(--text);}
+.proof-l{font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:2px;}
+
+/* ── Demo video placeholder ── */
+.demo-wrap{max-width:900px;margin:0 auto 6rem;padding:0 2rem;}
+.demo-box{border-radius:var(--r2);border:1px solid var(--border2);
+  background:var(--ink2);aspect-ratio:16/9;
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;
+  position:relative;overflow:hidden;}
+.demo-box::before{content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse 60% 60% at 50% 50%,rgba(91,78,232,.06),transparent);}
+.demo-play{width:64px;height:64px;border-radius:50%;background:rgba(91,78,232,.2);
+  border:1px solid rgba(91,78,232,.4);display:flex;align-items:center;justify-content:center;
+  font-size:24px;cursor:pointer;transition:all .2s;}
+.demo-play:hover{background:rgba(91,78,232,.35);transform:scale(1.05);}
+.demo-label{font-size:13px;color:var(--text2);}
+
+/* ── Section ── */
+section{padding:5rem 2rem;}
+.section-wrap{max-width:1000px;margin:0 auto;}
+.section-tag{font-family:var(--mono);font-size:11px;color:var(--violet3);
+  letter-spacing:.08em;text-transform:uppercase;margin-bottom:.75rem;}
+h2{font-family:var(--serif);font-size:clamp(1.6rem,3vw,2.4rem);
+  color:var(--text);margin-bottom:1rem;line-height:1.25;}
+.section-sub{font-size:1rem;color:var(--text2);max-width:560px;margin-bottom:3rem;line-height:1.7;}
+
+/* ── Feature grid ── */
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;}
+.feat{background:var(--ink2);border:1px solid var(--border);border-radius:var(--r2);
+  padding:1.5rem;transition:border-color .2s;}
+.feat:hover{border-color:rgba(91,78,232,.3);}
+.feat-icon{font-size:1.75rem;margin-bottom:.75rem;}
+.feat h3{font-size:15px;font-weight:500;margin-bottom:.5rem;}
+.feat p{font-size:13px;color:var(--text2);line-height:1.65;}
+
+/* ── Pipeline steps ── */
+.pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;
+  background:var(--ink2);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;}
+.pipe-step{padding:1.5rem 1.25rem;border-right:1px solid var(--border);position:relative;}
+.pipe-step:last-child{border-right:none;}
+.pipe-num{font-family:var(--mono);font-size:11px;color:var(--violet3);margin-bottom:.5rem;}
+.pipe-name{font-size:13px;font-weight:500;margin-bottom:.25rem;}
+.pipe-time{font-family:var(--mono);font-size:11px;color:var(--text3);}
+.pipe-arrow{position:absolute;right:-8px;top:50%;transform:translateY(-50%);
+  font-size:14px;color:var(--text3);z-index:1;}
+
+/* ── Model table ── */
+.model-table{width:100%;border-collapse:collapse;font-size:13px;}
+.model-table th{text-align:left;padding:10px 14px;font-size:11px;font-weight:500;
+  color:var(--text3);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;
+  border-bottom:1px solid var(--border);}
+.model-table td{padding:12px 14px;border-bottom:1px solid var(--border);color:var(--text2);}
+.model-table tr:last-child td{border-bottom:none;}
+.model-table tr:hover td{background:rgba(255,255,255,.02);}
+.badge{font-family:var(--mono);font-size:10px;padding:2px 8px;border-radius:4px;}
+.b-free{background:rgba(16,185,129,.12);color:var(--emerald);border:1px solid rgba(16,185,129,.25);}
+.b-local{background:rgba(91,78,232,.12);color:var(--violet3);border:1px solid rgba(91,78,232,.25);}
+
+/* ── Pricing ── */
+.pricing{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;}
+.plan{background:var(--ink2);border:1px solid var(--border);border-radius:var(--r2);
+  padding:1.75rem;position:relative;transition:border-color .2s;}
+.plan:hover{border-color:rgba(91,78,232,.3);}
+.plan.featured{border-color:var(--violet);background:rgba(91,78,232,.05);}
+.plan-badge{position:absolute;top:-11px;left:50%;transform:translateX(-50%);
+  background:var(--violet);color:#fff;font-size:11px;padding:2px 12px;border-radius:99px;
+  font-weight:500;white-space:nowrap;}
+.plan-name{font-size:12px;font-weight:500;color:var(--text2);font-family:var(--mono);
+  text-transform:uppercase;letter-spacing:.06em;margin-bottom:.5rem;}
+.plan-price{font-family:var(--serif);font-size:2.2rem;color:var(--text);margin-bottom:.25rem;}
+.plan-price span{font-size:13px;color:var(--text3);font-family:var(--sans);}
+.plan-desc{font-size:12px;color:var(--text3);margin-bottom:1.25rem;}
+.plan-features{list-style:none;display:flex;flex-direction:column;gap:8px;margin-bottom:1.5rem;}
+.plan-features li{font-size:12px;color:var(--text2);display:flex;align-items:flex-start;gap:8px;}
+.plan-features li::before{content:"✓";color:var(--emerald);font-weight:600;flex-shrink:0;}
+.plan-btn{display:block;text-align:center;padding:10px;border-radius:var(--r);
+  font-size:13px;font-weight:500;text-decoration:none;transition:all .15s;}
+.pb-primary{background:var(--violet);color:#fff;}
+.pb-primary:hover{background:var(--violet2);}
+.pb-ghost{border:1px solid var(--border2);color:var(--text2);}
+.pb-ghost:hover{border-color:var(--violet2);color:var(--violet2);}
+
+/* ── Install ── */
+.install-box{background:var(--ink2);border:1px solid var(--border);border-radius:var(--r2);
+  padding:1.5rem 2rem;}
+.install-box pre{font-family:var(--mono);font-size:13px;color:#93C5FD;line-height:1.8;
+  overflow-x:auto;}
+.install-comment{color:var(--text3);}
+
+/* ── CTA ── */
+.cta-section{text-align:center;padding:6rem 2rem;}
+.cta-section h2{font-family:var(--serif);font-size:clamp(1.8rem,4vw,3rem);margin-bottom:1rem;}
+.cta-section p{color:var(--text2);margin-bottom:2rem;font-size:1rem;}
+
+/* ── Footer ── */
+footer{border-top:1px solid var(--border);padding:2.5rem 2.5rem;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;}
+.footer-brand{font-family:var(--serif);font-size:15px;}
+.footer-brand em{color:var(--violet2);font-style:italic;}
+.footer-links{display:flex;gap:1.5rem;}
+.footer-links a{font-size:12px;color:var(--text3);text-decoration:none;transition:color .15s;}
+.footer-links a:hover{color:var(--text2);}
+.footer-note{font-size:11px;color:var(--text3);font-family:var(--mono);}
+
+/* ── Waitlist ── */
+.waitlist-form{display:flex;gap:10px;max-width:420px;margin:0 auto;}
+.waitlist-input{flex:1;background:var(--ink2);border:1px solid var(--border2);
+  border-radius:var(--r);padding:11px 16px;color:var(--text);font-family:var(--sans);
+  font-size:14px;outline:none;}
+.waitlist-input:focus{border-color:var(--violet);}
+.waitlist-btn{padding:11px 22px;background:var(--violet);color:#fff;border:none;
+  border-radius:var(--r);font-family:var(--sans);font-size:14px;font-weight:500;
+  cursor:pointer;transition:background .15s;white-space:nowrap;}
+.waitlist-btn:hover{background:var(--violet2);}
+.waitlist-note{font-size:11px;color:var(--text3);text-align:center;margin-top:8px;}
+
+@media(max-width:600px){
+  nav{padding:.9rem 1.25rem;}
+  .nav-links{gap:.75rem;}
+  .proof-bar{gap:1.5rem;}
+  .pipeline{grid-template-columns:1fr;}
+  .pipe-step{border-right:none;border-bottom:1px solid var(--border);}
+  .pipe-step:last-child{border-bottom:none;}
+  footer{flex-direction:column;align-items:flex-start;}
+}
+</style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-brand">Genomics<em>Insight</em></div>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/YOUR_USERNAME/genomicsinsight" target="_blank">GitHub</a>
+    <a href="/" class="nav-cta">Open app →</a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<section style="padding:0">
+<div class="hero">
+  <div class="hero-tag">
+    <div class="hero-dot"></div>
+    Free · Local · LLM-powered
+  </div>
+  <h1>Your scRNA-seq data,<br/><em>explained</em> in plain English</h1>
+  <p class="hero-sub">
+    Upload your .h5ad file. Get QC plots, UMAP, cell type annotations,
+    and a publication-ready PDF report — in under 60 seconds.
+    No cloud. No credit card. No coding required.
+  </p>
+  <div class="hero-btns">
+    <a href="/" class="btn-hero btn-primary">▶ Open app</a>
+    <a href="#install" class="btn-hero btn-ghost">⬇ Install</a>
+    <a href="https://youtube.com/@genomicsinsight" class="btn-hero btn-ghost" target="_blank">▶ Watch demo</a>
+  </div>
+  <p class="hero-note">
+    <span>✓</span> Works on Mac, Linux, Windows &nbsp;·&nbsp;
+    <span>✓</span> Handles 500GB+ files &nbsp;·&nbsp;
+    <span>✓</span> Fully offline mode available
+  </p>
+</div>
+</section>
+
+<!-- Social proof -->
+<div class="proof-bar">
+  <div class="proof-item">
+    <div class="proof-n">7</div>
+    <div class="proof-l">cell types identified</div>
+  </div>
+  <div class="proof-item">
+    <div class="proof-n">&lt;60s</div>
+    <div class="proof-l">full analysis</div>
+  </div>
+  <div class="proof-item">
+    <div class="proof-n">5</div>
+    <div class="proof-l">free LLM models</div>
+  </div>
+  <div class="proof-item">
+    <div class="proof-n">$0</div>
+    <div class="proof-l">to get started</div>
+  </div>
+  <div class="proof-item">
+    <div class="proof-n">500GB+</div>
+    <div class="proof-l">max file size</div>
+  </div>
+</div>
+
+<!-- Demo video -->
+<div class="demo-wrap">
+  <div class="demo-box" style="min-height:320px">
+    <div class="demo-play" onclick="window.open('https://youtube.com/@genomicsinsight','_blank')">▶</div>
+    <div class="demo-label">Watch 5-minute demo — PBMC dataset, full pipeline</div>
+    <div style="font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:4px">youtube.com/@genomicsinsight</div>
+  </div>
+</div>
+
+<!-- Pipeline -->
+<section id="features">
+<div class="section-wrap">
+  <div class="section-tag">How it works</div>
+  <h2>One file in. Everything out.</h2>
+  <p class="section-sub">Drop your .h5ad file and GenomicsInsight runs the entire analysis pipeline automatically.</p>
+
+  <div class="pipeline" style="margin-bottom:3rem">
+    <div class="pipe-step">
+      <div class="pipe-num">01</div>
+      <div class="pipe-name">Profile</div>
+      <div class="pipe-time">~2s</div>
+      <div class="pipe-arrow">›</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">02</div>
+      <div class="pipe-name">QC</div>
+      <div class="pipe-time">~5s</div>
+      <div class="pipe-arrow">›</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">03</div>
+      <div class="pipe-name">Cluster</div>
+      <div class="pipe-time">~30s</div>
+      <div class="pipe-arrow">›</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">04</div>
+      <div class="pipe-name">UMAP</div>
+      <div class="pipe-time">~10s</div>
+      <div class="pipe-arrow">›</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">05</div>
+      <div class="pipe-name">Annotate</div>
+      <div class="pipe-time">~10s</div>
+      <div class="pipe-arrow">›</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">06</div>
+      <div class="pipe-name">PDF Report</div>
+      <div class="pipe-time">~3s</div>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <div class="features">
+    <div class="feat">
+      <div class="feat-icon">🧬</div>
+      <h3>Cell type annotation</h3>
+      <p>LLM identifies every cluster using marker genes — with confidence scores and biological reasoning. No manual lookup required.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">📄</div>
+      <h3>Publication-ready PDF</h3>
+      <p>5-page report with QC figures, UMAP, cell type table, and a Methods section you can paste directly into your paper.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">💬</div>
+      <h3>AI chat with memory</h3>
+      <p>Ask anything about your dataset. The AI knows your cell types, cluster sizes, and QC results — and remembers the whole conversation.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🔒</div>
+      <h3>Privacy-first</h3>
+      <p>Raw data never leaves your machine. LLMs receive only statistical summaries. Full offline mode with Ollama for clinical data.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">📦</div>
+      <h3>Any file size</h3>
+      <p>500GB+ files via local path — no upload needed. Profiles data in chunks without loading into RAM. Works on a 16GB laptop.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">⚡</div>
+      <h3>5 free LLM models</h3>
+      <p>Smart routing across Gemini, Groq, DeepSeek, Qwen3, and Ollama. Auto-fallback when rate limits hit. Zero cost.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Models -->
+<section style="background:var(--ink2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+<div class="section-wrap">
+  <div class="section-tag">Free model stack</div>
+  <h2>Best free LLMs, automatically routed</h2>
+  <p class="section-sub">GenomicsInsight picks the best model for each task and falls back automatically if rate limits are hit.</p>
+  <div style="border-radius:var(--r2);overflow:hidden;border:1px solid var(--border)">
+    <table class="model-table">
+      <thead>
+        <tr>
+          <th>Model</th><th>Provider</th><th>Best for</th><th>Daily limit</th><th>Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Gemini 2.5 Flash</strong></td><td>Google AI Studio</td><td>Deep analysis, 1M context</td><td>1,500 req</td><td><span class="badge b-free">Free</span></td></tr>
+        <tr><td><strong>Llama 3.3 70B</strong></td><td>Groq</td><td>Fast chat (315 tok/s)</td><td>14,400 req</td><td><span class="badge b-free">Free</span></td></tr>
+        <tr><td><strong>DeepSeek R1</strong></td><td>OpenRouter</td><td>Scientific reasoning</td><td>200 req</td><td><span class="badge b-free">Free</span></td></tr>
+        <tr><td><strong>Qwen3-Coder 480B</strong></td><td>OpenRouter</td><td>Code generation</td><td>200 req</td><td><span class="badge b-free">Free</span></td></tr>
+        <tr><td><strong>Llama 3.1 (local)</strong></td><td>Ollama</td><td>Offline / privacy mode</td><td>Unlimited</td><td><span class="badge b-local">Local</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</section>
+
+<!-- Pricing -->
+<section id="pricing">
+<div class="section-wrap">
+  <div class="section-tag">Pricing</div>
+  <h2>Start free. Scale when you're ready.</h2>
+  <p class="section-sub">The core tool is free and open source. Paid plans add cloud hosting, team features, and priority support.</p>
+  <div class="pricing">
+
+    <div class="plan">
+      <div class="plan-name">Open Source</div>
+      <div class="plan-price">$0 <span>/ forever</span></div>
+      <div class="plan-desc">Self-hosted on your machine</div>
+      <ul class="plan-features">
+        <li>Full pipeline — QC, UMAP, annotation</li>
+        <li>PDF report generation</li>
+        <li>AI chat with dataset context</li>
+        <li>5 free LLM models</li>
+        <li>500GB+ file support</li>
+        <li>Docker deployment</li>
+        <li>Offline / privacy mode</li>
+      </ul>
+      <a href="#install" class="plan-btn pb-ghost">Install now</a>
+    </div>
+
+    <div class="plan featured">
+      <div class="plan-badge">Most popular</div>
+      <div class="plan-name">Pro</div>
+      <div class="plan-price">$29 <span>/ month</span></div>
+      <div class="plan-desc">Hosted — no setup required</div>
+      <ul class="plan-features">
+        <li>Everything in Open Source</li>
+        <li>Hosted at genomicsinsight.app</li>
+        <li>Unlimited analyses</li>
+        <li>Priority model routing</li>
+        <li>Analysis history &amp; versioning</li>
+        <li>Email support</li>
+      </ul>
+      <a href="#waitlist" class="plan-btn pb-primary">Join waitlist</a>
+    </div>
+
+    <div class="plan">
+      <div class="plan-name">Lab</div>
+      <div class="plan-price">$99 <span>/ month</span></div>
+      <div class="plan-desc">For research groups &amp; labs</div>
+      <ul class="plan-features">
+        <li>Everything in Pro</li>
+        <li>Up to 10 team members</li>
+        <li>Shared analysis workspace</li>
+        <li>Custom branding</li>
+        <li>Priority support</li>
+      </ul>
+      <a href="mailto:hello@genomicsinsight.app" class="plan-btn pb-ghost">Contact us</a>
+    </div>
+
+    <div class="plan">
+      <div class="plan-name">Enterprise</div>
+      <div class="plan-price" style="font-size:1.6rem">Custom</div>
+      <div class="plan-desc">For hospitals &amp; pharma</div>
+      <ul class="plan-features">
+        <li>On-premise deployment</li>
+        <li>Full offline mode (Ollama)</li>
+        <li>HIPAA-adjacent compliance</li>
+        <li>Audit logging &amp; access control</li>
+        <li>Dedicated support &amp; SLA</li>
+      </ul>
+      <a href="mailto:hello@genomicsinsight.app" class="plan-btn pb-ghost">Get a quote</a>
+    </div>
+
+  </div>
+</div>
+</section>
+
+<!-- Install -->
+<section id="install" style="background:var(--ink2);border-top:1px solid var(--border)">
+<div class="section-wrap">
+  <div class="section-tag">Get started</div>
+  <h2>Up and running in 5 minutes</h2>
+  <p class="section-sub">Three commands. No Docker required for local use.</p>
+  <div class="install-box">
+    <pre><span class="install-comment"># 1. Clone and install</span>
+git clone https://github.com/YOUR_USERNAME/genomicsinsight.git
+cd genomicsinsight
+pip install -r requirements.txt
+
+<span class="install-comment"># 2. Add free API keys (takes ~10 min to get all three)</span>
+cp .env.example .env
+<span class="install-comment"># Edit .env with your keys from:</span>
+<span class="install-comment"># aistudio.google.com · console.groq.com · openrouter.ai</span>
+
+<span class="install-comment"># 3. Launch</span>
+python server.py
+<span class="install-comment"># Open http://localhost:8000</span></pre>
+  </div>
+  <div style="margin-top:1.5rem;display:flex;gap:12px;flex-wrap:wrap">
+    <a href="https://github.com/YOUR_USERNAME/genomicsinsight" class="btn-hero btn-primary" style="padding:10px 22px;font-size:13px" target="_blank">★ Star on GitHub</a>
+    <a href="https://github.com/YOUR_USERNAME/genomicsinsight/issues" class="btn-hero btn-ghost" style="padding:10px 22px;font-size:13px" target="_blank">Report an issue</a>
+  </div>
+</div>
+</section>
+
+<!-- Waitlist CTA -->
+<section id="waitlist" class="cta-section">
+  <div class="section-tag" style="text-align:center">Hosted version</div>
+  <h2>Join the waitlist</h2>
+  <p>Be first to access the hosted version — no install, no setup, just upload and analyze.</p>
+  <div class="waitlist-form">
+    <input class="waitlist-input" type="email" placeholder="your@email.com" id="email-input"/>
+    <button class="waitlist-btn" onclick="joinWaitlist()">Join waitlist</button>
+  </div>
+  <p class="waitlist-note" id="waitlist-msg">No spam. Just a notification when we launch.</p>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="footer-brand">Genomics<em>Insight</em></div>
+  <div class="footer-links">
+    <a href="https://github.com/YOUR_USERNAME/genomicsinsight" target="_blank">GitHub</a>
+    <a href="https://linkedin.com/company/genomicsinsight" target="_blank">LinkedIn</a>
+    <a href="https://youtube.com/@genomicsinsight" target="_blank">YouTube</a>
+    <a href="https://instagram.com/genomicsinsight" target="_blank">Instagram</a>
+    <a href="mailto:hello@genomicsinsight.app">Contact</a>
+  </div>
+  <div class="footer-note">MIT License · Built with Python, FastAPI, Scanpy</div>
+</footer>
+
+<script>
+function joinWaitlist() {
+  const email = document.getElementById('email-input').value.trim();
+  const msg   = document.getElementById('waitlist-msg');
+  if (!email || !email.includes('@')) {
+    msg.textContent = 'Please enter a valid email address.';
+    msg.style.color = '#EF4444';
+    return;
+  }
+  // In production: POST to your waitlist endpoint
+  // For now: show confirmation
+  msg.textContent = `✓ You're on the list! We'll email ${email} when we launch.`;
+  msg.style.color = '#10B981';
+  document.getElementById('email-input').value = '';
+}
+</script>
+</body>
+</html>

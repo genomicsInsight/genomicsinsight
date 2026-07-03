@@ -1,0 +1,83 @@
+# GenomicsInsight — docker-compose.yml
+# ─────────────────────────────────────────────────────────────────
+# Quick start (cloud LLM keys):
+#   cp .env.example .env && docker compose up
+#   Open: http://localhost:8000
+#
+# Offline mode (local Ollama only):
+#   docker compose --profile offline up
+# ─────────────────────────────────────────────────────────────────
+
+services:
+
+  genomicsinsight:
+    build: .
+    image: genomicsinsight:latest
+    container_name: genomicsinsight
+    ports:
+      - "${GI_PORT:-8000}:8000"
+    volumes:
+      - genomicsinsight_data:/app/genomicsinsight_data
+      - ./.env:/app/.env:ro
+    environment:
+      - GI_ENV=${GI_ENV:-production}
+      - GI_HOST=0.0.0.0
+      - GI_PORT=8000
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OFFLINE_MODE=${OFFLINE_MODE:-false}
+      - GI_ADMIN_KEY=${GI_ADMIN_KEY:-}
+      - GI_MAX_UPLOAD_MB=${GI_MAX_UPLOAD_MB:-2048}
+      - GI_RETENTION_HOURS=${GI_RETENTION_HOURS:-24}
+    restart: unless-stopped
+    networks:
+      - genomicsinsight_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Ollama — only required for offline/privacy mode
+  ollama:
+    profiles: ["offline"]
+    image: ollama/ollama:latest
+    container_name: genomicsinsight_ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "11434:11434"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - genomicsinsight_net
+
+  ollama-pull:
+    profiles: ["offline"]
+    image: ollama/ollama:latest
+    container_name: genomicsinsight_ollama_pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "ollama pull llama3.1 && ollama pull nomic-embed-text"
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    networks:
+      - genomicsinsight_net
+    restart: "no"
+
+volumes:
+  genomicsinsight_data:
+    driver: local
+  ollama_models:
+    driver: local
+
+networks:
+  genomicsinsight_net:
+    driver: bridge

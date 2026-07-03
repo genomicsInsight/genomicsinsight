@@ -1,0 +1,38 @@
+# GenomicsInsight — Git ignore
+
+# API keys — NEVER commit this
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Data files (h5ad can be huge)
+*.h5ad
+*.h5
+*.hdf5
+
+# Output profiles
+profile.json
+*_profile.json
+analysis.json
+
+# Reports
+*.pdf
+
+# Generated data / results
+genomicsinsight_data/
+qc_results/
+phase2_results/
+data/
+celllens_data/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Virtual environment
+venv/
+.venv/
+env/
